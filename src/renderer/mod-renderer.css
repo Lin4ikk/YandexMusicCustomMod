@@ -1,0 +1,814 @@
+/* Yandex Music Custom Mod - Lightweight Native Styles */
+
+@font-face {
+  font-family: "Terraria";
+  src: url("/ymCustomMod/fonts/Andy-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Minecraft";
+  src: url("/ymCustomMod/fonts/Minecraft.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/ymCustomMod/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Wallpaper Layer */
+#ym-mod-wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+  contain: strict;
+  transform: translateZ(0);
+}
+
+#ym-mod-wallpaper-layer.ym-mod-active {
+  display: block;
+}
+
+#ym-mod-wallpaper-media,
+#ym-mod-wallpaper-video,
+#ym-mod-wallpaper-gradient {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: none;
+}
+
+#ym-mod-wallpaper-layer.ym-mod-blurred #ym-mod-wallpaper-media,
+#ym-mod-wallpaper-layer.ym-mod-blurred #ym-mod-wallpaper-video,
+#ym-mod-wallpaper-layer.ym-mod-blurred #ym-mod-wallpaper-gradient {
+  inset: -24px;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+}
+
+#ym-mod-wallpaper-media.ym-mod-visible,
+#ym-mod-wallpaper-video.ym-mod-visible,
+#ym-mod-wallpaper-gradient.ym-mod-visible {
+  display: block;
+}
+
+#ym-mod-wallpaper-dim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #000;
+  opacity: 0.45;
+}
+
+/* Ensure Yandex Music root sits above wallpaper */
+html.ym-mod-has-wallpaper body,
+html.ym-mod-has-wallpaper div[class*="DefaultLayout_root_"],
+html.ym-mod-has-wallpaper div[class*="CommonLayout_root_"] {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+html.ym-mod-has-wallpaper div[class*="DefaultLayout_root_"] {
+  position: relative;
+  z-index: 1;
+}
+
+html.ym-mod-has-wallpaper div[data-test-id="VIBE_ANIMATION"] canvas {
+  opacity: 0.45;
+}
+
+/* Background Eco Mode (paused when window minimized/hidden) */
+html.ym-eco-paused *,
+html.ym-eco-paused *::before,
+html.ym-eco-paused *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
+/* Lite UI Mode (reduces GPU compositor load) */
+html.ym-mod-lite-ui * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html.ym-mod-lite-ui div[class*="Content_main_"],
+html.ym-mod-lite-ui div[class*="Content_primary_"],
+html.ym-mod-lite-ui section[data-test-id="PLAYERBAR_DESKTOP"],
+html.ym-mod-lite-ui aside[data-test-id="NAVBAR"] {
+  transition: none !important;
+}
+
+/* Sidebar Trigger Button */
+#ym-mod-trigger-wrap {
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 50;
+  width: 100%;
+  padding: 0 12px;
+  margin: 4px 0 6px;
+  box-sizing: border-box;
+  pointer-events: auto !important;
+  -webkit-app-region: no-drag !important;
+}
+
+#ym-mod-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: relative;
+  z-index: 51;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ym-controls-color-primary-text-enabled_variant, #ffffff);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+  -webkit-app-region: no-drag !important;
+  user-select: none;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  box-sizing: border-box;
+}
+
+#ym-mod-trigger-btn * {
+  pointer-events: none;
+}
+
+.ym-light-theme #ym-mod-trigger-btn {
+  border-color: rgba(0, 0, 0, 0.14);
+  background: rgba(0, 0, 0, 0.05);
+  color: #111827;
+}
+
+#ym-mod-trigger-btn:hover {
+  background: color-mix(in srgb, var(--ymModAccent, #4A9EFF) 22%, transparent);
+  border-color: var(--ymModAccent, #4A9EFF);
+}
+
+#ym-mod-trigger-btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  color: var(--ymModAccent, #4A9EFF);
+}
+
+aside[data-test-id="NAVBAR"][class*="collapsed"] #ym-mod-trigger-btn .ym-mod-trigger-label {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  #ym-mod-trigger-btn .ym-mod-trigger-label {
+    display: none;
+  }
+}
+
+/* Floating Fallback Button when navbar isn't visible */
+#ym-mod-floating-trigger {
+  position: fixed;
+  right: 18px;
+  bottom: 108px;
+  z-index: 99990;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(16, 20, 30, 0.85);
+  color: var(--ymModAccent, #4A9EFF);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  -webkit-app-region: no-drag;
+}
+
+#ym-mod-floating-trigger.ym-mod-show {
+  display: flex;
+}
+
+/* Backdrop & Drawer */
+#ym-mod-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483630;
+  background: rgba(0, 0, 0, 0.52);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+#ym-mod-overlay.ym-mod-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#ym-mod-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(470px, 95vw);
+  z-index: 2147483640;
+  background: rgba(14, 17, 24, 0.94);
+  backdrop-filter: blur(22px);
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f3f4f6;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.2s ease;
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.55);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
+  -webkit-app-region: no-drag !important;
+}
+
+#ym-mod-drawer * {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
+  box-sizing: border-box;
+}
+
+#ym-mod-drawer code,
+#ym-mod-drawer textarea.ym-mod-mono {
+  font-family: "JetBrains Mono", Consolas, monospace !important;
+}
+
+#ym-mod-drawer.ym-mod-open {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.ym-mod-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ym-mod-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ym-mod-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ym-mod-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ymModAccent, #4A9EFF) 25%, transparent);
+  color: var(--ymModAccent, #4A9EFF);
+  border: 1px solid color-mix(in srgb, var(--ymModAccent, #4A9EFF) 45%, transparent);
+}
+
+.ym-mod-subtitle {
+  font-size: 11px;
+  color: #9ca3af;
+}
+
+.ym-mod-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ym-mod-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e5e7eb;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  transition: background 0.15s ease;
+}
+
+.ym-mod-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Tabs */
+.ym-mod-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.ym-mod-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 7px 4px;
+  border-radius: 9px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transition: all 0.15s ease;
+}
+
+.ym-mod-tab:hover {
+  color: #f3f4f6;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.ym-mod-tab.ym-mod-active {
+  color: #fff;
+  background: color-mix(in srgb, var(--ymModAccent, #4A9EFF) 22%, rgba(255, 255, 255, 0.06));
+  border-color: color-mix(in srgb, var(--ymModAccent, #4A9EFF) 55%, transparent);
+}
+
+.ym-mod-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ym-mod-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ym-mod-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+.ym-mod-panel {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ym-mod-panel.ym-mod-active {
+  display: flex;
+}
+
+/* Cards & Controls */
+.ym-mod-card {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.ym-mod-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f9fafb;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ym-mod-hint {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #9ca3af;
+}
+
+.ym-mod-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ym-mod-row-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ym-mod-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #e5e7eb;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ym-mod-sublabel {
+  font-size: 11px;
+  color: #9ca3af;
+  font-weight: 400;
+}
+
+/* Toggle Switch */
+.ym-mod-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.ym-mod-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.ym-mod-switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.ym-mod-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.16s ease;
+}
+
+.ym-mod-switch input:checked + .ym-mod-switch-track {
+  background: var(--ymModAccent, #4A9EFF);
+}
+
+.ym-mod-switch input:checked + .ym-mod-switch-track::after {
+  transform: translateX(18px);
+}
+
+/* Buttons */
+.ym-mod-btn {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3f4f6;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.ym-mod-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.ym-mod-btn-primary {
+  background: var(--ymModAccent, #4A9EFF);
+  border-color: transparent;
+  color: #fff;
+}
+
+.ym-mod-btn-primary:hover {
+  filter: brightness(1.1);
+  background: var(--ymModAccent, #4A9EFF);
+}
+
+.ym-mod-btn-danger {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+.ym-mod-btn-danger:hover {
+  background: rgba(239, 68, 68, 0.28);
+}
+
+.ym-mod-btn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Inputs & Sliders */
+.ym-mod-input,
+.ym-mod-select,
+.ym-mod-textarea {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.32);
+  color: #f9fafb;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.ym-mod-input:focus,
+.ym-mod-select:focus,
+.ym-mod-textarea:focus {
+  border-color: var(--ymModAccent, #4A9EFF);
+}
+
+.ym-mod-textarea {
+  min-height: 92px;
+  resize: vertical;
+  font-size: 11.5px;
+}
+
+.ym-mod-range-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ym-mod-range-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #e5e7eb;
+}
+
+.ym-mod-range-val {
+  color: var(--ymModAccent, #4A9EFF);
+  font-weight: 700;
+}
+
+.ym-mod-range {
+  width: 100%;
+  accent-color: var(--ymModAccent, #4A9EFF);
+  cursor: pointer;
+}
+
+/* Color Grid & Presets */
+.ym-mod-presets {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.ym-mod-preset-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e5e7eb;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ym-mod-preset-btn:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ym-mod-preset-btn.ym-mod-selected {
+  border-color: var(--ymModAccent, #4A9EFF);
+  background: color-mix(in srgb, var(--ymModAccent, #4A9EFF) 16%, transparent);
+}
+
+.ym-mod-swatch-pair {
+  display: flex;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+
+.ym-mod-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ym-mod-color-input {
+  width: 36px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Font list */
+.ym-mod-font-list {
+  max-height: 185px;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+}
+
+.ym-mod-font-item {
+  padding: 7px 10px;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  background: transparent;
+  color: #e5e7eb;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ym-mod-font-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.ym-mod-font-item.ym-mod-selected {
+  background: color-mix(in srgb, var(--ymModAccent, #4A9EFF) 24%, transparent);
+  color: #fff;
+}
+
+/* Discord Preview & Status */
+.ym-mod-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ym-mod-status-connected {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.ym-mod-status-connecting {
+  background: rgba(234, 179, 8, 0.18);
+  color: #fde047;
+  border: 1px solid rgba(234, 179, 8, 0.35);
+}
+
+.ym-mod-status-disconnected {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.ym-mod-rpc-preview {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  padding: 10px;
+  border-radius: 12px;
+  background: #1e1f22;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ym-mod-rpc-cover {
+  width: 58px;
+  height: 58px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #2b2d31;
+  flex-shrink: 0;
+}
+
+.ym-mod-rpc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ym-mod-rpc-listening {
+  font-size: 10px;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #b5bac1;
+  letter-spacing: 0.04em;
+}
+
+.ym-mod-rpc-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f2f3f5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ym-mod-rpc-artist {
+  font-size: 11.5px;
+  color: #b5bac1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Metrics grid */
+.ym-mod-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.ym-mod-metric-box {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ym-mod-metric-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ymModAccent, #4A9EFF);
+}
+
+.ym-mod-metric-lbl {
+  font-size: 10.5px;
+  color: #9ca3af;
+}
+
+/* Toast */
+#ym-mod-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 100000;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(17, 24, 39, 0.96);
+  border: 1px solid var(--ymModAccent, #4A9EFF);
+  color: #f9fafb;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  font-family: "Segoe UI", system-ui, sans-serif !important;
+}
+
+#ym-mod-toast.ym-mod-show {
+  opacity: 1;
+  transform: translateY(0);
+}

@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+*.asar
+*.asar.tmp
+*.asar.backup
+mod_assets/
+mod_settings.json
+.DS_Store
+Thumbs.db
