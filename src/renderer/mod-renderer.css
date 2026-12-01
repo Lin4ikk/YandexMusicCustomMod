@@ -1,29 +1,5 @@
 /* Yandex Music Custom Mod - Lightweight Native Styles */
 
-@font-face {
-  font-family: "Terraria";
-  src: url("/ymCustomMod/fonts/Andy-Bold.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Minecraft";
-  src: url("/ymCustomMod/fonts/Minecraft.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "JetBrains Mono";
-  src: url("/ymCustomMod/fonts/JetBrainsMono-Regular.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
 /* Wallpaper Layer */
 #ym-mod-wallpaper-layer {
   position: fixed;

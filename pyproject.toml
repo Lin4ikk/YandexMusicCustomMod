@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ym-studio-mod"
+version = "2.0.0"
+description = "Open-source UI customization, Discord Rich Presence, and resource optimization mod for official Yandex Music Desktop"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+ym-mod = "ym_mod:main"
+
+[tool.setuptools]
+py-modules = ["ym_mod"]

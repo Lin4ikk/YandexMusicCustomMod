@@ -4,8 +4,14 @@ const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
 const electron = require("electron");
-const log = require("electron-log");
-const { Client } = require("@xhayper/discord-rpc");
+let log = console;
+try {
+  log = require("electron-log");
+} catch {}
+const { DiscordIpcClient: Client } = (() => {
+  const packed = path.join(__dirname, "ym-discord-ipc.js");
+  return fs.existsSync(packed) ? require(packed) : require("./discord-ipc.js");
+})();
 
 function initModMain(mainWindow) {
   const early = global.__ymCustomModEarly;
@@ -286,12 +292,25 @@ function initModMain(mainWindow) {
 
   electron.ipcMain.handle("ymCustomMod:getSystemFonts", async () => {
     if (cachedSystemFonts) return cachedSystemFonts;
-    const bundled = ["JetBrains Mono", "Minecraft", "Terraria", "Segoe UI", "Inter", "Roboto", "Consolas"];
-    const [hklm, hkcu] = await Promise.all([
-      queryRegistryFonts("HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts"),
-      queryRegistryFonts("HKCU\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts"),
-    ]);
-    const unique = Array.from(new Set([...bundled, ...hklm, ...hkcu]))
+    const bundled = [];
+    try {
+      const bundledFontsDir = path.join(electron.app.getAppPath(), "app", "ymCustomMod", "fonts");
+      if (fs.existsSync(bundledFontsDir)) {
+        for (const f of fs.readdirSync(bundledFontsDir)) {
+          if (/\.(woff2|woff|ttf|otf)$/i.test(f)) {
+            bundled.push(path.basename(f, path.extname(f)).replace(/[-_]+/g, " ").trim());
+          }
+        }
+      }
+    } catch {}
+    const defaults = ["Segoe UI", "Consolas", "Arial", "Verdana", "Calibri", "Tahoma", "Inter", "Roboto"];
+    const [hklm, hkcu] = process.platform === "win32"
+      ? await Promise.all([
+          queryRegistryFonts("HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts"),
+          queryRegistryFonts("HKCU\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts"),
+        ])
+      : [[], []];
+    const unique = Array.from(new Set([...bundled, ...defaults, ...hklm, ...hkcu]))
       .filter((f) => f && f.length >= 2 && !/Emoji|Symbol|Wingdings|Webdings|Marlett|HoloLens/i.test(f))
       .sort((a, b) => a.localeCompare(b, "ru"));
     cachedSystemFonts = unique;

@@ -41,7 +41,7 @@ const MOD_DEFAULTS = {
   "wallpaper/saturate": 115,
 
   "font/enabled": false,
-  "font/family": "JetBrains Mono",
+  "font/family": "Segoe UI",
   "font/headingFamily": "",
   "font/customAssetName": "",
   "font/customFamilyName": "",
