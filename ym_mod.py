@@ -320,7 +320,13 @@ def collect_bundled_fonts(repo_dir: Path) -> tuple[dict[str, bytes], bytes]:
     return font_files, bundled_css
 
 
-def build_asar(src_asar: Path, out_asar: Path, repo_dir: Path) -> Path:
+def get_repo_root() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parent
+
+
+def build_asar(src_asar: Path, out_asar: Path, repo_dir: Path, include_fonts: bool = True) -> Path:
     with open(src_asar, "rb") as fp:
         src_header, data_start = read_asar_header(fp)
 
@@ -330,7 +336,9 @@ def build_asar(src_asar: Path, out_asar: Path, repo_dir: Path) -> Path:
         mod_preload = (repo_dir / "src" / "preload" / "mod-preload.js").read_text(encoding="utf-8")
         mod_renderer_js = (repo_dir / "src" / "renderer" / "mod-renderer.js").read_bytes()
         mod_renderer_css = (repo_dir / "src" / "renderer" / "mod-renderer.css").read_bytes()
-        bundled_fonts, bundled_fonts_css = collect_bundled_fonts(repo_dir)
+        bundled_fonts, bundled_fonts_css = (
+            collect_bundled_fonts(repo_dir) if include_fonts else ({}, b"")
+        )
 
         payload_chunks: list[bytes] = []
         current_offset = 0
@@ -442,6 +450,84 @@ def get_resources_dir(app_dir: Path) -> Path:
     return app_dir / "resources"
 
 
+def normalize_client_dir(raw_path: str | Path) -> Path:
+    clean = str(raw_path).strip().strip('"').strip("'")
+    p = Path(clean).expanduser().resolve()
+    if p.is_file():
+        if p.name in ("app.asar", "app.asar.backup") and p.parent.name.lower() == "resources":
+            return p.parent.parent
+        return p.parent
+    if p.is_dir() and p.name.lower() == "resources":
+        if (p / "app.asar").exists() or (p / "app.asar.backup").exists():
+            return p.parent
+    return p
+
+
+def inspect_asar_status(asar_path: Path) -> dict:
+    with open(asar_path, "rb") as fp:
+        hdr, ds = read_asar_header(fp)
+        root_files = hdr.get("files", {})
+        app_files = root_files.get("app", {}).get("files", {})
+        pkg = {}
+        if "package.json" in root_files:
+            try:
+                pkg = json.loads(read_asar_bytes(fp, ds, root_files["package.json"]).decode("utf-8"))
+            except Exception:
+                pass
+        return {
+            "name": pkg.get("name", "?"),
+            "version": pkg.get("version", "?"),
+            "has_mod": "ym-mod-early.js" in root_files and "ymCustomMod" in app_files,
+            "has_legacy_mod": "yandexMusicMod" in app_files,
+            "size_mb": asar_path.stat().st_size / (1024 * 1024),
+        }
+
+
+def inspect_client_dir(raw_path: str | Path) -> dict:
+    try:
+        app_dir = normalize_client_dir(raw_path)
+    except Exception as exc:
+        return {"valid": False, "error": f"Некорректный путь: {exc}"}
+
+    res_dir = get_resources_dir(app_dir)
+    asar = res_dir / "app.asar"
+    backup = res_dir / "app.asar.backup"
+    if not asar.exists() and not backup.exists():
+        return {
+            "valid": False,
+            "app_dir": app_dir,
+            "res_dir": res_dir,
+            "asar": asar,
+            "backup": backup,
+            "error": "В выбранной папке не найден resources/app.asar",
+        }
+
+    info = None
+    target_to_read = asar if asar.exists() else backup
+    try:
+        info = inspect_asar_status(target_to_read)
+    except Exception as exc:
+        return {
+            "valid": False,
+            "app_dir": app_dir,
+            "res_dir": res_dir,
+            "asar": asar,
+            "backup": backup,
+            "error": f"Не удалось прочитать app.asar: {exc}",
+        }
+
+    return {
+        "valid": True,
+        "app_dir": app_dir,
+        "res_dir": res_dir,
+        "asar": asar,
+        "backup": backup,
+        "has_backup": backup.exists(),
+        "info": info,
+        "error": "",
+    }
+
+
 def discover_installations() -> list[Path]:
     candidates: list[Path] = []
     if sys.platform == "win32":
@@ -484,17 +570,16 @@ def discover_installations() -> list[Path]:
 
 def resolve_target_client(explicit_dir: str | None) -> tuple[Path, Path]:
     if explicit_dir:
-        app_dir = Path(explicit_dir).expanduser().resolve()
-        res_dir = get_resources_dir(app_dir)
-        if not (res_dir / "app.asar").exists() and not (res_dir / "app.asar.backup").exists():
-            raise FileNotFoundError(f"В папке {app_dir} не найден resources/app.asar")
-        return app_dir, res_dir
+        meta = inspect_client_dir(explicit_dir)
+        if not meta["valid"]:
+            raise FileNotFoundError(f"{meta['error']}: {meta.get('app_dir', explicit_dir)}")
+        return meta["app_dir"], meta["res_dir"]
 
     installs = discover_installations()
     if not installs:
         raise FileNotFoundError(
             "Не найдена установленная Яндекс Музыка.\n"
-            "Укажите путь вручную через: python ym_mod.py install --dir \"<путь к папке Яндекс Музыки>\""
+            "Укажите путь до Яндекс Музыки вручную (--dir \"<путь>\") или через графический установщик."
         )
     app_dir = installs[0]
     return app_dir, get_resources_dir(app_dir)
@@ -536,10 +621,10 @@ def kill_app(app_dir: Path):
         time.sleep(0.8)
 
 
-def launch_app(app_dir: Path):
+def launch_app(app_dir: Path, log_cb=print):
     exe = find_executable(app_dir)
     if not exe:
-        print("Готово! Запустите Яндекс Музыку вручную.")
+        log_cb("Готово! Запустите Яндекс Музыку вручную.")
         return
     try:
         if sys.platform == "win32":
@@ -549,57 +634,213 @@ def launch_app(app_dir: Path):
         else:
             subprocess.Popen([str(exe)], close_fds=True)
     except OSError:
-        print(f"Готово! Запустите клиент вручную: {exe}")
+        log_cb(f"Готово! Запустите клиент вручную: {exe}")
 
 
-def inspect_asar_status(asar_path: Path) -> dict:
-    with open(asar_path, "rb") as fp:
-        hdr, ds = read_asar_header(fp)
-        root_files = hdr.get("files", {})
-        app_files = root_files.get("app", {}).get("files", {})
-        pkg = {}
-        if "package.json" in root_files:
-            try:
-                pkg = json.loads(read_asar_bytes(fp, ds, root_files["package.json"]).decode("utf-8"))
-            except Exception:
-                pass
-        return {
-            "name": pkg.get("name", "?"),
-            "version": pkg.get("version", "?"),
-            "has_mod": "ym-mod-early.js" in root_files and "ymCustomMod" in app_files,
-            "has_legacy_mod": "yandexMusicMod" in app_files,
-            "size_mb": asar_path.stat().st_size / (1024 * 1024),
-        }
+def create_desktop_shortcut(app_dir: Path, log_cb=print) -> Path | None:
+    if sys.platform != "win32":
+        return None
+    exe = find_executable(app_dir)
+    if not exe:
+        return None
+    ps_script = (
+        "$desk = [Environment]::GetFolderPath('Desktop'); "
+        "$lnk = Join-Path $desk 'Яндекс Музыка (YM Studio Mod).lnk'; "
+        "$sh = New-Object -ComObject WScript.Shell; "
+        "$sc = $sh.CreateShortcut($lnk); "
+        f"$sc.TargetPath = '{str(exe).replace(chr(39), chr(39)*2)}'; "
+        f"$sc.WorkingDirectory = '{str(app_dir).replace(chr(39), chr(39)*2)}'; "
+        "$sc.Description = 'Яндекс Музыка с модом YM Studio Mod'; "
+        "$sc.Save(); "
+        "Write-Output $lnk"
+    )
+    res = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        lnk_path = Path(res.stdout.strip())
+        log_cb(f"Создан ярлык на Рабочем столе: {lnk_path}")
+        return lnk_path
+    return None
+
+
+def install_mod(
+    source_dir: str | Path | None = None,
+    dest_dir: str | Path | None = None,
+    *,
+    from_current: bool = False,
+    launch: bool = False,
+    no_kill: bool = False,
+    create_shortcut: bool = False,
+    include_fonts: bool = True,
+    log_cb=print,
+    repo_dir: Path | None = None,
+) -> dict:
+    repo = repo_dir or get_repo_root()
+    src_app_dir, src_res_dir = resolve_target_client(str(source_dir) if source_dir else None)
+    src_asar = src_res_dir / "app.asar"
+    src_backup = src_res_dir / "app.asar.backup"
+
+    if dest_dir and str(dest_dir).strip():
+        dst_app_dir = normalize_client_dir(dest_dir)
+        if len(dst_app_dir.parts) <= 1:
+            raise ValueError("Нельзя устанавливать прямо в корень диска — выберите или создайте папку.")
+    else:
+        dst_app_dir = src_app_dir
+
+    same_dir = dst_app_dir == src_app_dir
+    if not same_dir:
+        try:
+            if dst_app_dir.is_relative_to(src_app_dir) or src_app_dir.is_relative_to(dst_app_dir):
+                raise ValueError(
+                    "Папка установки не может находиться внутри исходной Яндекс Музыки (и наоборот)."
+                )
+        except AttributeError:
+            pass
+
+    if not same_dir:
+        if not no_kill and dst_app_dir.exists():
+            log_cb(f"Закрытие процессов в папке назначения: {dst_app_dir}")
+            kill_app(dst_app_dir)
+
+        log_cb(f"Копирование клиента Яндекс Музыки:\n  из: {src_app_dir}\n   в: {dst_app_dir}")
+        dst_app_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(
+            src_app_dir,
+            dst_app_dir,
+            dirs_exist_ok=True,
+            symlinks=(sys.platform != "win32"),
+            ignore=shutil.ignore_patterns("*.asar.tmp", "*.tmp"),
+        )
+        dst_res_dir = get_resources_dir(dst_app_dir)
+        dst_asar = dst_res_dir / "app.asar"
+        dst_backup = dst_res_dir / "app.asar.backup"
+        if not dst_backup.exists():
+            if src_backup.exists():
+                shutil.copy2(src_backup, dst_backup)
+            elif dst_asar.exists():
+                shutil.copy2(dst_asar, dst_backup)
+        patch_src = dst_asar if from_current else (dst_backup if dst_backup.exists() else dst_asar)
+    else:
+        dst_res_dir = src_res_dir
+        dst_asar = src_asar
+        dst_backup = src_backup
+        if not dst_asar.exists() and not dst_backup.exists():
+            raise FileNotFoundError(f"Не найден {dst_asar}")
+        if not dst_backup.exists() and dst_asar.exists():
+            log_cb(f"Создание резервной копии: {dst_backup}")
+            shutil.copy2(dst_asar, dst_backup)
+        patch_src = dst_asar if (from_current and dst_asar.exists()) else dst_backup
+
+    log_cb(f"Источник сборки: {patch_src}")
+    tmp_asar = build_asar(patch_src, dst_asar, repo, include_fonts=include_fonts)
+    old_mb = patch_src.stat().st_size / 1048576
+    new_mb = tmp_asar.stat().st_size / 1048576
+    log_cb(f"ASAR собран и проверен (SHA-256): {old_mb:.2f} MB -> {new_mb:.2f} MB")
+
+    if same_dir and not no_kill:
+        log_cb("Закрытие процессов клиента...")
+        kill_app(dst_app_dir)
+
+    for _ in range(5):
+        try:
+            os.replace(tmp_asar, dst_asar)
+            break
+        except PermissionError as exc:
+            time.sleep(0.8)
+            last_err = exc
+    else:
+        raise PermissionError(
+            "Файл app.asar заблокирован запущенным процессом Яндекс Музыки.\n"
+            "Полностью закройте приложение (иконка в трее -> Выйти) или запустите установщик от имени администратора."
+        )
+
+    shortcut_path = create_desktop_shortcut(dst_app_dir, log_cb=log_cb) if create_shortcut else None
+    log_cb(f"Мод успешно установлен в: {dst_app_dir}")
+
+    if launch:
+        launch_app(dst_app_dir, log_cb=log_cb)
+
+    return {
+        "source_dir": src_app_dir,
+        "dest_dir": dst_app_dir,
+        "asar_path": dst_asar,
+        "backup_path": dst_backup,
+        "old_mb": old_mb,
+        "new_mb": new_mb,
+        "shortcut": shortcut_path,
+    }
+
+
+def restore_mod(
+    target_dir: str | Path | None = None,
+    *,
+    launch: bool = False,
+    no_kill: bool = False,
+    log_cb=print,
+) -> Path:
+    app_dir, res_dir = resolve_target_client(str(target_dir) if target_dir else None)
+    asar_path = res_dir / "app.asar"
+    backup_path = res_dir / "app.asar.backup"
+
+    if not backup_path.exists():
+        raise FileNotFoundError(f"Резервная копия не найдена: {backup_path}")
+
+    if not no_kill:
+        log_cb("Закрытие процессов клиента...")
+        kill_app(app_dir)
+
+    for _ in range(5):
+        try:
+            os.replace(backup_path, asar_path)
+            break
+        except PermissionError:
+            time.sleep(0.8)
+    else:
+        raise PermissionError(
+            "Не удалось заменить app.asar — закройте клиент полностью или запустите от имени администратора."
+        )
+
+    log_cb(f"Оригинальный app.asar восстановлен в: {app_dir}")
+    if launch:
+        launch_app(app_dir, log_cb=log_cb)
+    return app_dir
 
 
 def cmd_status(args):
     installs = discover_installations()
     if args.dir:
-        explicit = Path(args.dir).expanduser().resolve()
+        explicit = normalize_client_dir(args.dir)
         if explicit not in installs:
             installs.insert(0, explicit)
 
     if not installs:
         print("Клиенты Яндекс Музыки в стандартных путях не найдены.")
+        print("Укажите путь вручную: python ym_mod.py install --dir \"<путь к Яндекс Музыке>\"")
         return 1
 
     for idx, app_dir in enumerate(installs, 1):
-        res_dir = get_resources_dir(app_dir)
-        asar = res_dir / "app.asar"
-        backup = res_dir / "app.asar.backup"
+        meta = inspect_client_dir(app_dir)
         print(f"[{idx}] {app_dir}")
-        if asar.exists():
-            info = inspect_asar_status(asar)
-            state = "YM Studio Mod" if info["has_mod"] else ("Legacy Mod" if info["has_legacy_mod"] else "Original (Vanilla)")
+        if meta["valid"]:
+            info = meta["info"]
+            state = (
+                "YM Studio Mod"
+                if info["has_mod"]
+                else ("Legacy Mod" if info["has_legacy_mod"] else "Original (Vanilla)")
+            )
             print(f"    app.asar: {state} | {info['name']} v{info['version']} ({info['size_mb']:.2f} MB)")
+            bkp = meta["backup"]
+            print(f"    backup:   {'есть (' + str(round(bkp.stat().st_size / 1048576, 2)) + ' MB)' if bkp.exists() else 'нет'}")
         else:
-            print("    app.asar: отсутствует")
-        print(f"    backup:   {'есть (' + str(round(backup.stat().st_size / 1048576, 2)) + ' MB)' if backup.exists() else 'нет'}")
+            print(f"    ошибка: {meta['error']}")
     return 0
 
 
 def cmd_build(args):
-    repo_dir = Path(__file__).resolve().parent
+    repo_dir = get_repo_root()
     if args.asar:
         src_asar = Path(args.asar).expanduser().resolve()
     else:
@@ -615,127 +856,114 @@ def cmd_build(args):
     tmp_path = build_asar(src_asar, out_asar, repo_dir)
     if out_asar != tmp_path:
         os.replace(tmp_path, out_asar)
-    old_mb = src_asar.stat().st_size / (1024 * 1024)
-    new_mb = out_asar.stat().st_size / (1024 * 1024)
+    old_mb = src_asar.stat().st_size / 1048576
+    new_mb = out_asar.stat().st_size / 1048576
     print(f"Сборка завершена: {out_asar} ({old_mb:.2f} MB -> {new_mb:.2f} MB)")
     return 0
 
 
 def cmd_install(args):
-    repo_dir = Path(__file__).resolve().parent
-    app_dir, res_dir = resolve_target_client(args.dir)
-    asar_path = res_dir / "app.asar"
-    backup_path = res_dir / "app.asar.backup"
-
-    if not asar_path.exists():
-        print(f"Ошибка: не найден {asar_path}", file=sys.stderr)
-        return 1
-
-    if not backup_path.exists():
-        print(f"Создание резервной копии: {backup_path}")
-        shutil.copy2(asar_path, backup_path)
-
-    src_asar = asar_path if args.from_current else backup_path
-    print(f"Клиент: {app_dir}")
-    print(f"Сборка пропатченного app.asar из {src_asar.name}...")
-    tmp_asar = build_asar(src_asar, asar_path, repo_dir)
-    print(
-        f"Готово: {src_asar.stat().st_size / 1048576:.2f} MB -> {tmp_asar.stat().st_size / 1048576:.2f} MB"
-    )
-
-    if not args.no_kill:
-        print("Закрытие процессов клиента...")
-        kill_app(app_dir)
-
-    for _ in range(5):
-        try:
-            os.replace(tmp_asar, asar_path)
-            break
-        except PermissionError:
-            time.sleep(0.8)
-    else:
-        print(
-            "\n[!] Файл app.asar заблокирован запущенным процессом Яндекс Музыки.\n"
-            "    Закройте приложение полностью (иконка в трее -> Выйти)\n"
-            "    или запустите команду в терминале от имени администратора.",
-            file=sys.stderr,
+    try:
+        install_mod(
+            source_dir=args.dir,
+            dest_dir=args.dest,
+            from_current=args.from_current,
+            launch=args.launch,
+            no_kill=args.no_kill,
+            create_shortcut=args.shortcut,
         )
+        return 0
+    except PermissionError as exc:
+        print(f"\n[!] {exc}", file=sys.stderr)
         return 2
-
-    print("Мод успешно установлен!")
-    if args.launch:
-        launch_app(app_dir)
-    return 0
 
 
 def cmd_restore(args):
-    app_dir, res_dir = resolve_target_client(args.dir)
-    asar_path = res_dir / "app.asar"
-    backup_path = res_dir / "app.asar.backup"
-
-    if not backup_path.exists():
-        print(f"Ошибка: резервная копия не найдена: {backup_path}", file=sys.stderr)
-        return 1
-
-    if not args.no_kill:
-        print("Закрытие процессов клиента...")
-        kill_app(app_dir)
-
-    for _ in range(5):
-        try:
-            os.replace(backup_path, asar_path)
-            break
-        except PermissionError:
-            time.sleep(0.8)
-    else:
-        print(
-            "\n[!] Не удалось заменить app.asar — закройте клиент полностью или запустите терминал от имени администратора.",
-            file=sys.stderr,
-        )
+    try:
+        restore_mod(target_dir=args.dir, launch=args.launch, no_kill=args.no_kill)
+        return 0
+    except PermissionError as exc:
+        print(f"\n[!] {exc}", file=sys.stderr)
         return 2
 
-    print(f"Оригинальный app.asar восстановлен в {app_dir}")
-    if args.launch:
-        launch_app(app_dir)
-    return 0
+
+def cmd_gui():
+    import installer
+    return installer.main()
 
 
 def interactive_menu() -> int:
-    print("=== YM Studio Mod (Open-Source CLI) ===\n")
-    cmd_status(argparse.Namespace(dir=None))
+    print("=== YM Studio Mod (Установщик) ===\n")
+    found = discover_installations()
+    if found:
+        cmd_status(argparse.Namespace(dir=None))
+    else:
+        print("Автопоиск не нашёл папку Яндекс Музыки — путь можно указать вручную.")
+
     print("\nВыберите действие:")
-    print("  1. Установить / обновить мод")
-    print("  2. Восстановить оригинальный app.asar из бэкапа")
-    print("  3. Только собрать app.asar.tmp (без замены)")
+    print("  1. Установить мод (указать путь до Яндекс Музыки и куда ставить)")
+    print("  2. Открыть графический установщик (окно)")
+    print("  3. Восстановить оригинальный app.asar")
+    print("  4. Проверить статус")
     print("  0. Выход")
     choice = input("\nНомер: ").strip()
-    if choice == "1":
-        return cmd_install(argparse.Namespace(dir=None, from_current=False, launch=True, no_kill=False))
+
     if choice == "2":
-        return cmd_restore(argparse.Namespace(dir=None, launch=True, no_kill=False))
+        return cmd_gui()
+    if choice == "4":
+        return cmd_status(argparse.Namespace(dir=None))
+
+    if choice == "1":
+        default_src = str(found[0]) if found else ""
+        prompt_src = f"Путь до установленной Яндекс Музыки [{default_src or 'введите путь'}]: "
+        src_in = input(prompt_src).strip() or default_src
+        if not src_in:
+            print("Не указан путь до Яндекс Музыки.")
+            return 1
+        dst_in = input("Куда установить мод [Enter — в ту же папку поверх клиента]: ").strip()
+        try:
+            install_mod(source_dir=src_in, dest_dir=dst_in or None, launch=True)
+            return 0
+        except PermissionError as exc:
+            print(f"\n[!] {exc}", file=sys.stderr)
+            return 2
+
     if choice == "3":
-        return cmd_build(argparse.Namespace(dir=None, asar=None, out=None, from_current=False))
+        default_src = str(found[0]) if found else ""
+        src_in = input(f"Папка клиента для отката [{default_src or 'введите путь'}]: ").strip() or default_src
+        if not src_in:
+            print("Не указана папка клиента.")
+            return 1
+        try:
+            restore_mod(target_dir=src_in, launch=True)
+            return 0
+        except PermissionError as exc:
+            print(f"\n[!] {exc}", file=sys.stderr)
+            return 2
+
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ym_mod.py",
-        description="Open-source patcher & optimizer for official Yandex Music Desktop",
+        description="Open-source installer, patcher & optimizer for Yandex Music Desktop",
     )
     sub = parser.add_subparsers(dest="command")
 
     p_status = sub.add_parser("status", help="Показать найденные клиенты и статус мода")
     p_status.add_argument("--dir", help="Путь к папке с установленной Яндекс Музыкой")
 
-    p_inst = sub.add_parser("install", help="Установить или обновить мод поверх клиента")
-    p_inst.add_argument("--dir", help="Путь к папке с установленной Яндекс Музыкой")
+    p_inst = sub.add_parser("install", help="Установить или обновить мод")
+    p_inst.add_argument("--dir", help="Путь до установленной Яндекс Музыки (источник)")
+    p_inst.add_argument("--dest", help="Куда установить мод (если не указано — поверх --dir)")
     p_inst.add_argument("--from-current", action="store_true", help="Патчить текущий app.asar вместо backup")
     p_inst.add_argument("--launch", action="store_true", help="Запустить приложение после установки")
+    p_inst.add_argument("--shortcut", action="store_true", help="Создать ярлык на Рабочем столе (Windows)")
     p_inst.add_argument("--no-kill", action="store_true", help="Не закрывать клиент автоматически")
 
     p_rest = sub.add_parser("restore", help="Восстановить оригинальный app.asar из app.asar.backup")
-    p_rest.add_argument("--dir", help="Путь к папке с установленной Яндекс Музыкой")
+    p_rest.add_argument("--dir", help="Путь к папке с установленным модом")
     p_rest.add_argument("--launch", action="store_true", help="Запустить приложение после восстановления")
     p_rest.add_argument("--no-kill", action="store_true", help="Не закрывать клиент автоматически")
 
@@ -745,6 +973,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--out", help="Путь к выходному файлу ASAR")
     p_build.add_argument("--from-current", action="store_true", help="Брать app.asar вместо app.asar.backup")
 
+    sub.add_parser("gui", help="Запустить графический установщик")
     return parser
 
 
@@ -756,6 +985,8 @@ def main() -> int:
     try:
         if args.command is None:
             return interactive_menu()
+        if args.command == "gui":
+            return cmd_gui()
         if args.command == "status":
             return cmd_status(args)
         if args.command == "install":

@@ -14,5 +14,8 @@ dependencies = []
 [project.scripts]
 ym-mod = "ym_mod:main"
 
+[project.gui-scripts]
+ym-mod-gui = "installer:main"
+
 [tool.setuptools]
-py-modules = ["ym_mod"]
+py-modules = ["ym_mod", "installer"]
