@@ -1,0 +1,63 @@
+name: Build Standalone Windows Installer
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Verify CLI and syntax
+        run: |
+          python -m py_compile ym_mod.py installer.py
+          python ym_mod.py --help
+          python ym_mod.py install --help
+
+      - name: Build standalone YMStudioMod-Installer.exe
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed `
+            --name YMStudioMod-Installer `
+            --add-data "src;src" `
+            --add-data "assets;assets" `
+            --hidden-import ym_mod `
+            installer.py
+          if (-not (Test-Path "dist\YMStudioMod-Installer.exe")) {
+            throw "Installer EXE was not generated"
+          }
+          Get-Item "dist\YMStudioMod-Installer.exe" | Select-Object Name, Length
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YMStudioMod-Installer
+          path: dist/YMStudioMod-Installer.exe
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v2.0.${{ github.run_number }}"
+          $title = "YM Studio Mod $tag — Установщик для Windows"
+          $notes = "Готовый автономный установщик (.exe) — Python и консоль не нужны. Откройте YMStudioMod-Installer.exe, укажите путь к Яндекс Музыке и выберите, куда установить мод."
+          gh release create $tag "dist\YMStudioMod-Installer.exe" --title $title --notes $notes --latest
+          if ($LASTEXITCODE -ne 0) {
+            gh release upload $tag "dist\YMStudioMod-Installer.exe" --clobber
+          }

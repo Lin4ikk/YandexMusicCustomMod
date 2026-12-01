@@ -45,13 +45,30 @@ def default_custom_dest() -> str:
     return str(Path.home() / ".local" / "share" / "YMStudioMod")
 
 
+def relaunch_as_admin():
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        if getattr(sys, "frozen", False):
+            exe = sys.executable
+            params = ""
+        else:
+            exe = sys.executable
+            params = f'"{Path(__file__).resolve()}"'
+        ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 1)
+        return ret > 32
+    except Exception:
+        return False
+
+
 class InstallerApp:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("YM Studio Mod — Установщик")
+        self.root.title("YM Studio Mod — Простой установщик")
         self.root.configure(bg=BG_ROOT)
-        self.root.geometry("720x690")
-        self.root.minsize(650, 620)
+        self.root.geometry("660x580")
+        self.root.minsize(600, 540)
 
         self.busy = False
         self.repo_dir = ym_mod.get_repo_root()
@@ -67,23 +84,20 @@ class InstallerApp:
         self.subfolder_var = tk.BooleanVar(value=False)
         self.launch_var = tk.BooleanVar(value=True)
         self.shortcut_var = tk.BooleanVar(value=False)
-        self.fonts_var = tk.BooleanVar(value=self.bundled_font_count > 0)
 
         self._configure_styles()
         self._build_ui()
 
         self.source_var.trace_add("write", lambda *_: self._refresh_state())
-        self.mode_var.trace_add("write", lambda *_: self._refresh_state())
+        self.mode_var.trace_add("write", lambda *_: self._on_mode_change())
         self.dest_var.trace_add("write", lambda *_: self._refresh_state())
         self.subfolder_var.trace_add("write", lambda *_: self._refresh_state())
 
         self._refresh_state()
         if initial_src:
-            self._append_log(f"Автоматически найден клиент: {initial_src}")
+            self._set_status(f"Яндекс Музыка найдена автоматически: {initial_src}")
         else:
-            self._append_log(
-                "Клиент не найден автоматически. Укажите путь до установленной Яндекс Музыки выше."
-            )
+            self._set_status("Нажмите «Выбрать папку...» и укажите, где установлена Яндекс Музыка.")
 
     def _configure_styles(self):
         style = ttk.Style(self.root)
@@ -128,12 +142,11 @@ class InstallerApp:
         command,
         *,
         primary: bool = False,
-        width: int | None = None,
     ) -> tk.Button:
         bg = ACCENT if primary else "#1F2937"
         abg = ACCENT_HOVER if primary else "#374151"
         fg = "#FFFFFF"
-        btn = tk.Button(
+        return tk.Button(
             parent,
             text=text,
             command=command,
@@ -144,14 +157,11 @@ class InstallerApp:
             disabledforeground="#6B7280",
             relief="flat",
             bd=0,
-            padx=12,
-            pady=6,
+            padx=14,
+            pady=7,
             cursor="hand2",
             font=("Segoe UI", 9, "bold" if primary else "normal"),
         )
-        if width is not None:
-            btn.configure(width=width)
-        return btn
 
     def _build_ui(self):
         container = tk.Frame(self.root, bg=BG_ROOT, padx=18, pady=16)
@@ -162,7 +172,7 @@ class InstallerApp:
         hdr.pack(fill="x", pady=(0, 12))
         tk.Label(
             hdr,
-            text="YM Studio Mod — Установщик",
+            text="YM Studio Mod — Установка",
             bg=BG_ROOT,
             fg=FG_TEXT,
             font=("Segoe UI", 15, "bold"),
@@ -170,30 +180,30 @@ class InstallerApp:
         ).pack(fill="x")
         tk.Label(
             hdr,
-            text="Укажите путь до установленной Яндекс Музыки и выберите, куда установить модифицированный клиент.",
+            text="Просто укажите путь к вашей Яндекс Музыке, выберите куда ставить мод и нажмите «Установить мод».",
             bg=BG_ROOT,
             fg=FG_MUTED,
             font=("Segoe UI", 9),
             anchor="w",
-            wraplength=670,
+            wraplength=610,
             justify="left",
-        ).pack(fill="x", pady=(2, 0))
+        ).pack(fill="x", pady=(3, 0))
 
-        # Card 1: Source Yandex Music path
-        c1 = self._make_card(container, "1. Укажите путь до Яндекс Музыки (исходный клиент)")
-        default_hint = (
-            "%LOCALAPPDATA%\\Programs\\YandexMusic"
+        # Step 1: Where is Yandex Music
+        c1 = self._make_card(container, "1. Где у вас установлена Яндекс Музыка?")
+        hint_path = (
+            "AppData\\Local\\Programs\\YandexMusic"
             if sys.platform == "win32"
             else "/opt/Яндекс Музыка"
         )
         tk.Label(
             c1,
-            text=f"Обычно обычный клиент установлен в {default_hint} (можно выбрать папку, resources или .exe):",
+            text=f"Укажите папку с программой Яндекс Музыка (обычно {hint_path}):",
             bg=BG_CARD,
             fg=FG_MUTED,
             font=("Segoe UI", 9),
             anchor="w",
-            wraplength=650,
+            wraplength=600,
             justify="left",
         ).pack(fill="x", pady=(0, 6))
 
@@ -211,9 +221,9 @@ class InstallerApp:
             font=("Segoe UI", 10),
         )
         self.src_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
-        self.btn_detect = self._make_btn(src_row, "Найти", self._auto_detect_source)
+        self.btn_detect = self._make_btn(src_row, "Найти сама", self._auto_detect_source)
         self.btn_detect.pack(side="left", padx=(0, 6))
-        self.btn_src_browse = self._make_btn(src_row, "Обзор...", self._browse_source)
+        self.btn_src_browse = self._make_btn(src_row, "Выбрать папку...", self._browse_source)
         self.btn_src_browse.pack(side="left")
 
         self.src_status_lbl = tk.Label(
@@ -223,17 +233,17 @@ class InstallerApp:
             fg=FG_MUTED,
             font=("Segoe UI", 9),
             anchor="w",
-            wraplength=650,
+            wraplength=600,
             justify="left",
         )
         self.src_status_lbl.pack(fill="x", pady=(6, 0))
 
-        # Card 2: Destination path
-        c2 = self._make_card(container, "2. Куда установить мод")
+        # Step 2: Destination
+        c2 = self._make_card(container, "2. Куда установить мод?")
 
         tk.Radiobutton(
             c2,
-            text="Поверх выбранной Яндекс Музыки (оригинал сохранится в app.asar.backup для отката)",
+            text="Прямо в Яндекс Музыку (можно удалить мод и вернуть всё как было)",
             variable=self.mode_var,
             value="inplace",
             bg=BG_CARD,
@@ -247,7 +257,7 @@ class InstallerApp:
 
         tk.Radiobutton(
             c2,
-            text="Установить в другую папку (выбрать директорию — оригинал останется нетронутым)",
+            text="В отдельную папку (выбрать другое место на компьютере)",
             variable=self.mode_var,
             value="custom",
             bg=BG_CARD,
@@ -275,12 +285,12 @@ class InstallerApp:
             font=("Segoe UI", 10),
         )
         self.dst_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
-        self.btn_dst_browse = self._make_btn(dst_row, "Обзор...", self._browse_dest)
+        self.btn_dst_browse = self._make_btn(dst_row, "Выбрать папку...", self._browse_dest)
         self.btn_dst_browse.pack(side="left")
 
         self.chk_subfolder = tk.Checkbutton(
             c2,
-            text="Создать подпапку YMStudioMod внутри выбранной папки",
+            text="Создать отдельную папку YMStudioMod внутри выбранной папки",
             variable=self.subfolder_var,
             bg=BG_CARD,
             fg=FG_MUTED,
@@ -299,20 +309,19 @@ class InstallerApp:
             fg=ACCENT,
             font=("Segoe UI", 9),
             anchor="w",
-            wraplength=650,
+            wraplength=600,
             justify="left",
         )
         self.effective_dest_lbl.pack(fill="x", pady=(4, 0))
 
-        # Card 3: Options & Progress & Log
-        c3 = self._make_card(container, "3. Параметры и установка")
+        # Step 3: Options & progress
+        c3 = self._make_card(container, "3. Установка")
 
         opts_row = tk.Frame(c3, bg=BG_CARD)
-        opts_row.pack(fill="x")
-
+        opts_row.pack(fill="x", pady=(0, 8))
         tk.Checkbutton(
             opts_row,
-            text="Запустить клиент после установки",
+            text="Запустить Яндекс Музыку после установки",
             variable=self.launch_var,
             bg=BG_CARD,
             fg=FG_TEXT,
@@ -325,7 +334,7 @@ class InstallerApp:
         if sys.platform == "win32":
             tk.Checkbutton(
                 opts_row,
-                text="Ярлык на Рабочем столе",
+                text="Создать ярлык на Рабочем столе",
                 variable=self.shortcut_var,
                 bg=BG_CARD,
                 fg=FG_TEXT,
@@ -333,68 +342,49 @@ class InstallerApp:
                 activebackground=BG_CARD,
                 activeforeground=FG_TEXT,
                 font=("Segoe UI", 9),
-            ).pack(side="left", padx=(0, 14))
-
-        fonts_text = (
-            f"Вшить шрифты из assets/fonts ({self.bundled_font_count})"
-            if self.bundled_font_count
-            else "Вшить шрифты (папка пуста — системные шрифты)"
-        )
-        self.chk_fonts = tk.Checkbutton(
-            c3,
-            text=fonts_text,
-            variable=self.fonts_var,
-            state="normal" if self.bundled_font_count else "disabled",
-            bg=BG_CARD,
-            fg=FG_MUTED,
-            selectcolor=BG_INPUT,
-            activebackground=BG_CARD,
-            activeforeground=FG_TEXT,
-            disabledforeground="#6B7280",
-            font=("Segoe UI", 9),
-            anchor="w",
-        )
-        self.chk_fonts.pack(fill="x", pady=(4, 8))
+            ).pack(side="left")
 
         self.progress = ttk.Progressbar(c3, style="YM.Horizontal.TProgressbar", mode="indeterminate")
         self.progress.pack(fill="x", pady=(0, 8))
 
-        self.log_box = tk.Text(
+        self.status_line_var = tk.StringVar(value="")
+        tk.Label(
             c3,
-            height=7,
-            bg=BG_INPUT,
-            fg="#D1D5DB",
-            relief="flat",
-            highlightbackground=BORDER,
-            highlightthickness=1,
-            font=("Consolas", 9),
-            state="disabled",
-            wrap="word",
-        )
-        self.log_box.pack(fill="both", expand=True)
+            textvariable=self.status_line_var,
+            bg=BG_CARD,
+            fg=FG_MUTED,
+            font=("Segoe UI", 9),
+            anchor="w",
+            wraplength=600,
+            justify="left",
+        ).pack(fill="x")
 
-        # Action footer
+        # Footer action buttons
         actions = tk.Frame(container, bg=BG_ROOT)
         actions.pack(fill="x", pady=(4, 0))
         self.btn_install = self._make_btn(
-            actions, "Установить / Обновить мод", self._on_install, primary=True
+            actions, "Установить мод", self._on_install, primary=True
         )
         self.btn_install.pack(side="left", padx=(0, 8))
-        self.btn_restore = self._make_btn(actions, "Восстановить оригинал", self._on_restore)
+        self.btn_restore = self._make_btn(
+            actions, "Удалить мод (вернуть оригинал)", self._on_restore
+        )
         self.btn_restore.pack(side="left")
-        self._make_btn(actions, "Выход", self.root.destroy).pack(side="right")
+        self._make_btn(actions, "Закрыть", self.root.destroy).pack(side="right")
 
-    def _append_log(self, msg: str):
-        def _write():
-            self.log_box.configure(state="normal")
-            self.log_box.insert("end", msg.rstrip() + "\n")
-            self.log_box.see("end")
-            self.log_box.configure(state="disabled")
+    def _on_mode_change(self):
+        if self.mode_var.get() == "custom" and sys.platform == "win32":
+            self.shortcut_var.set(True)
+        self._refresh_state()
+
+    def _set_status(self, msg: str):
+        def _apply():
+            self.status_line_var.set(msg)
 
         if threading.current_thread() is threading.main_thread():
-            _write()
+            _apply()
         else:
-            self.root.after(0, _write)
+            self.root.after(0, _apply)
 
     def _effective_dest_path(self) -> Path | None:
         if self.mode_var.get() == "inplace":
@@ -413,8 +403,7 @@ class InstallerApp:
 
     def _refresh_state(self):
         is_custom = self.mode_var.get() == "custom"
-        state_dst = "normal" if (is_custom and not self.busy) else "disabled"
-        self.dst_entry.configure(state=state_dst)
+        self.dst_entry.configure(state="normal" if (is_custom and not self.busy) else "disabled")
         self.btn_dst_browse.configure(state="normal" if (is_custom and not self.busy) else "disabled")
         self.chk_subfolder.configure(state="normal" if (is_custom and not self.busy) else "disabled")
 
@@ -422,7 +411,7 @@ class InstallerApp:
         src_valid = False
         if not src_raw:
             self.src_status_lbl.configure(
-                text="✗ Укажите путь к папке с установленной Яндекс Музыкой (resources/app.asar).",
+                text="⚠ Укажите папку с Яндекс Музыкой (кнопка «Выбрать папку...»).",
                 fg=WARN,
             )
         else:
@@ -430,18 +419,16 @@ class InstallerApp:
             if meta["valid"]:
                 src_valid = True
                 info = meta["info"]
-                kind = (
-                    "YM Studio Mod"
-                    if info["has_mod"]
-                    else ("Сторонний мод" if info["has_legacy_mod"] else "Оригинал")
-                )
-                bkp_txt = "бэкап есть" if meta["has_backup"] else "бэкап будет создан"
+                state_txt = "мод уже установлен, обновится" if info["has_mod"] else "оригинал найден"
                 self.src_status_lbl.configure(
-                    text=f"✓ Найден клиент: {info['name']} v{info['version']} ({kind}, {bkp_txt})",
+                    text=f"✓ Найдена Яндекс Музыка v{info['version']} ({state_txt})",
                     fg=SUCCESS,
                 )
             else:
-                self.src_status_lbl.configure(text=f"✗ {meta['error']}", fg=ERROR)
+                self.src_status_lbl.configure(
+                    text="✗ В этой папке не найдена Яндекс Музыка. Выберите другую папку.",
+                    fg=ERROR,
+                )
 
         eff_dest = self._effective_dest_path()
         dest_valid = eff_dest is not None
@@ -455,21 +442,21 @@ class InstallerApp:
                 eff_dest.is_relative_to(src_dir) or src_dir.is_relative_to(eff_dest)
             ):
                 dest_valid = False
-                dest_err = "Нельзя устанавливать внутрь папки исходного клиента."
+                dest_err = "Папка установки не может быть внутри исходной Яндекс Музыки."
 
         if is_custom:
             if dest_err:
                 self.effective_dest_lbl.configure(text=f"✗ {dest_err}", fg=ERROR)
             elif eff_dest:
-                self.effective_dest_lbl.configure(text=f"Итоговый путь установки: {eff_dest}", fg=ACCENT)
+                self.effective_dest_lbl.configure(text=f"Куда установится: {eff_dest}", fg=ACCENT)
             else:
-                self.effective_dest_lbl.configure(text="Укажите папку, куда установить мод.", fg=WARN)
+                self.effective_dest_lbl.configure(text="Выберите папку для установки мода.", fg=WARN)
         else:
             self.effective_dest_lbl.configure(
                 text=(
-                    f"Мод будет установлен в: {eff_dest}"
+                    f"Установится в: {eff_dest}"
                     if eff_dest
-                    else "Сначала укажите путь до Яндекс Музыки выше."
+                    else "Сначала укажите путь к Яндекс Музыке выше."
                 ),
                 fg=FG_MUTED,
             )
@@ -489,12 +476,12 @@ class InstallerApp:
         found = ym_mod.discover_installations()
         if found:
             self.source_var.set(str(found[0]))
-            self._append_log(f"Найден клиент: {found[0]}")
+            self._set_status(f"Найдена Яндекс Музыка: {found[0]}")
         else:
             messagebox.showinfo(
                 "Автопоиск",
-                "Не удалось автоматически найти Яндекс Музыку в стандартных папках.\n"
-                "Нажмите «Обзор...» и выберите папку, куда установлена Яндекс Музыка.",
+                "Яндекс Музыка не найдена в стандартных папках.\n"
+                "Нажмите «Выбрать папку...» и укажите, куда вы её установили.",
             )
 
     def _browse_source(self):
@@ -502,7 +489,7 @@ class InstallerApp:
         if not Path(initial).exists():
             initial = str(Path.home())
         chosen = filedialog.askdirectory(
-            title="Выберите папку с установленной Яндекс Музыкой",
+            title="Укажите папку, где установлена Яндекс Музыка",
             initialdir=initial,
         )
         if chosen:
@@ -515,7 +502,7 @@ class InstallerApp:
         while not p_init.exists() and p_init.parent != p_init:
             p_init = p_init.parent
         chosen = filedialog.askdirectory(
-            title="Выберите папку, куда установить мод",
+            title="Выберите, куда установить мод",
             initialdir=str(p_init),
         )
         if chosen:
@@ -537,10 +524,10 @@ class InstallerApp:
         use_custom = self.mode_var.get() == "custom"
         launch = bool(self.launch_var.get())
         shortcut = bool(self.shortcut_var.get())
-        include_fonts = bool(self.fonts_var.get())
+        include_fonts = self.bundled_font_count > 0
 
         self._set_busy(True)
-        self._append_log("--- Начало установки ---")
+        self._set_status("Идёт установка мода, подождите...")
 
         def worker():
             try:
@@ -550,23 +537,24 @@ class InstallerApp:
                     launch=launch,
                     create_shortcut=shortcut,
                     include_fonts=include_fonts,
-                    log_cb=self._append_log,
+                    log_cb=self._set_status,
                     repo_dir=self.repo_dir,
                 )
                 self.root.after(0, lambda: self._finish_install(res))
             except Exception as exc:
-                self.root.after(0, lambda e=exc: self._finish_error("Ошибка установки", e))
+                self.root.after(0, lambda e=exc: self._finish_error("Не удалось установить мод", e))
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _finish_install(self, res: dict):
         self._set_busy(False)
+        self._set_status("Готово! Мод установлен.")
         messagebox.showinfo(
-            "Установка завершена",
-            f"YM Studio Mod успешно установлен!\n\n"
+            "Готово!",
+            f"Мод успешно установлен!\n\n"
             f"Папка установки:\n{res['dest_dir']}\n\n"
-            f"Размер ASAR: {res['old_mb']:.2f} MB → {res['new_mb']:.2f} MB\n"
-            f"Открыть настройки мода в приложении: кнопка «Тюнинг мода» или Ctrl + M.",
+            f"Внутри Яндекс Музыки нажмите «Тюнинг мода» слева в меню (или Ctrl + M), "
+            f"чтобы настроить темы, обои, шрифты и Discord.",
         )
 
     def _on_restore(self):
@@ -574,38 +562,49 @@ class InstallerApp:
         if not dst:
             return
         if not messagebox.askyesno(
-            "Восстановление оригинала",
-            f"Восстановить оригинальный app.asar из app.asar.backup в папке:\n{dst}?",
+            "Удалить мод",
+            f"Удалить мод и вернуть обычную Яндекс Музыку в папке:\n{dst}?",
         ):
             return
 
         launch = bool(self.launch_var.get())
         self._set_busy(True)
-        self._append_log("--- Восстановление оригинала ---")
+        self._set_status("Восстанавливаем обычную Яндекс Музыку...")
 
         def worker():
             try:
                 restored = ym_mod.restore_mod(
                     target_dir=dst,
                     launch=launch,
-                    log_cb=self._append_log,
+                    log_cb=self._set_status,
                 )
                 self.root.after(0, lambda: self._finish_restore(restored))
             except Exception as exc:
-                self.root.after(0, lambda e=exc: self._finish_error("Ошибка отката", e))
+                self.root.after(0, lambda e=exc: self._finish_error("Не удалось вернуть оригинал", e))
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _finish_restore(self, restored_dir: Path):
         self._set_busy(False)
+        self._set_status("Готово! Обычная Яндекс Музыка восстановлена.")
         messagebox.showinfo(
             "Готово",
-            f"Оригинальный app.asar успешно восстановлен в:\n{restored_dir}",
+            f"Мод удалён, обычная Яндекс Музыка восстановлена в:\n{restored_dir}",
         )
 
     def _finish_error(self, title: str, exc: Exception):
         self._set_busy(False)
-        self._append_log(f"[ОШИБКА] {exc}")
+        self._set_status("Ошибка — проверьте детали в окне.")
+        if isinstance(exc, PermissionError) and sys.platform == "win32":
+            if messagebox.askyesno(
+                title,
+                "Яндекс Музыка запущена или требует прав администратора.\n\n"
+                "Закройте Яндекс Музыку (у часов правой кнопкой → Выйти), либо нажмите «Да», "
+                "чтобы перезапустить установщик от имени администратора.",
+            ):
+                if relaunch_as_admin():
+                    self.root.destroy()
+                    return
         messagebox.showerror(title, str(exc))
 
 

@@ -457,9 +457,19 @@ def normalize_client_dir(raw_path: str | Path) -> Path:
         if p.name in ("app.asar", "app.asar.backup") and p.parent.name.lower() == "resources":
             return p.parent.parent
         return p.parent
-    if p.is_dir() and p.name.lower() == "resources":
-        if (p / "app.asar").exists() or (p / "app.asar.backup").exists():
+    if p.is_dir():
+        if p.name.lower() == "resources" and ((p / "app.asar").exists() or (p / "app.asar.backup").exists()):
             return p.parent
+        res_here = get_resources_dir(p)
+        if (res_here / "app.asar").exists() or (res_here / "app.asar.backup").exists():
+            return p
+        # If user selected parent folder like Programs/, probe 1 level down
+        for child_name in ("YandexMusic", "Яндекс Музыка", "Yandex Music", "YandexMusicMod"):
+            sub = p / child_name
+            if sub.is_dir():
+                sub_res = get_resources_dir(sub)
+                if (sub_res / "app.asar").exists() or (sub_res / "app.asar.backup").exists():
+                    return sub
     return p
 
 
@@ -613,6 +623,7 @@ def kill_app(app_dir: Path):
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         time.sleep(1.2)
     else:
@@ -658,6 +669,7 @@ def create_desktop_shortcut(app_dir: Path, log_cb=print) -> Path | None:
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
         capture_output=True,
         text=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if res.returncode == 0 and res.stdout.strip():
         lnk_path = Path(res.stdout.strip())
