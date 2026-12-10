@@ -153,6 +153,10 @@ function initModMain(mainWindow) {
 
   electron.ipcMain.on("ymCustomMod:setSetting", (_ev, key, value) => {
     setSetting(key, value);
+    if (key === "discord/clientId") {
+      reconnectRpcIfClientChanged();
+      return;
+    }
     if (key.startsWith("discord/")) {
       scheduleRpcFlush(true);
     }
@@ -160,6 +164,10 @@ function initModMain(mainWindow) {
 
   electron.ipcMain.on("ymCustomMod:setSettingsBatch", (_ev, patch) => {
     setSettingsBatch(patch);
+    if (patch && Object.prototype.hasOwnProperty.call(patch, "discord/clientId")) {
+      reconnectRpcIfClientChanged();
+      return;
+    }
     if (patch && Object.keys(patch).some((k) => k.startsWith("discord/"))) {
       scheduleRpcFlush(true);
     }
@@ -175,7 +183,11 @@ function initModMain(mainWindow) {
     }
     persistSettingsNow();
     broadcastToWindows("ymCustomMod:settingsUpdated", patch);
-    scheduleRpcFlush(true);
+    if (Object.prototype.hasOwnProperty.call(patch, "discord/clientId") && rpcClient && rpcClient.clientId !== getDiscordClientId()) {
+      reconnectRpcIfClientChanged();
+    } else {
+      scheduleRpcFlush(true);
+    }
     return { ...settings };
   });
 
@@ -404,7 +416,7 @@ function initModMain(mainWindow) {
   });
 
   // --- Robust Event-Driven Discord Rich Presence ---
-  const DISCORD_CLIENT_ID = "1283109459463377011";
+  const DEFAULT_DISCORD_CLIENT_ID = "1283109459463377011";
   let rpcClient = null;
   let rpcConnected = false;
   let rpcConnecting = false;
@@ -416,8 +428,33 @@ function initModMain(mainWindow) {
   let rpcFlushTimer = null;
   let lastRpcUpdateAt = 0;
   let lastPayloadSignature = "";
+  let lastLoggedRpcSummary = "";
   let lastExpectedEndMs = 0;
   let latestPlayerState = null;
+
+  function getDiscordClientId() {
+    const custom = String(settings["discord/clientId"] || "").trim();
+    return /^\d{17,22}$/.test(custom) ? custom : DEFAULT_DISCORD_CLIENT_ID;
+  }
+
+  function reconnectRpcIfClientChanged() {
+    const targetId = getDiscordClientId();
+    if (!rpcClient || rpcClient.clientId === targetId) {
+      scheduleRpcFlush(true);
+      return;
+    }
+    lastPayloadSignature = "";
+    lastLoggedRpcSummary = "";
+    if (rpcReconnectTimer) {
+      clearTimeout(rpcReconnectTimer);
+      rpcReconnectTimer = null;
+    }
+    destroyRpcClient().then(() => {
+      if (settings["discord/enabled"]) {
+        connectRpc();
+      }
+    });
+  }
 
   function emitRpcStatus() {
     broadcastToWindows("ymCustomMod:discordStatus", {
@@ -467,7 +504,7 @@ function initModMain(mainWindow) {
     await destroyRpcClient();
     rpcConnecting = true;
 
-    const client = new Client({ clientId: DISCORD_CLIENT_ID });
+    const client = new Client({ clientId: getDiscordClientId() });
     rpcClient = client;
 
     client.on("ready", () => {
@@ -584,6 +621,7 @@ function initModMain(mainWindow) {
       activityType,
       statusDisplayType,
       largeImageKey || "",
+      settings["discord/showCover"] !== false,
       settings["discord/showAlbum"] !== false,
       settings["discord/showButton"] !== false,
       settings["discord/showModButton"] !== false,
@@ -614,7 +652,7 @@ function initModMain(mainWindow) {
       activity.statusDisplayType = statusDisplayType;
     }
 
-    if (largeImageKey) {
+    if (largeImageKey && settings["discord/showCover"] !== false) {
       activity.largeImageKey = largeImageKey;
       if (settings["discord/showAlbum"] && track.albumTitle) {
         activity.largeImageText = clampDiscordText(track.albumTitle, "Яндекс Музыка");
@@ -655,9 +693,23 @@ function initModMain(mainWindow) {
     lastRpcUpdateAt = now;
 
     try {
-      await rpcClient.user.setActivity(activity);
+      const rpcRes = await rpcClient.user.setActivity(activity);
+      const summary = JSON.stringify({
+        clientId: rpcClient.clientId,
+        type: activity.type,
+        statusDisplayType: activity.statusDisplayType ?? null,
+        hasCover: Boolean(activity.largeImageKey),
+        buttons: activity.buttons?.length || 0,
+        resButtons: Array.isArray(rpcRes?.data?.buttons) ? rpcRes.data.buttons.length : null,
+        resName: rpcRes?.data?.name || null,
+      });
+      if (summary !== lastLoggedRpcSummary) {
+        lastLoggedRpcSummary = summary;
+        log.info("[YM-MOD DiscordRPC] setActivity OK:", summary);
+      }
     } catch (err) {
       lastPayloadSignature = "";
+      lastLoggedRpcSummary = "";
       log.warn("[YM-MOD DiscordRPC] setActivity error:", err?.message || err);
     }
   }
@@ -696,6 +748,7 @@ function initModMain(mainWindow) {
   electron.ipcMain.handle("ymCustomMod:reconnectDiscord", async () => {
     rpcReconnectDelay = 3000;
     lastPayloadSignature = "";
+    lastLoggedRpcSummary = "";
     if (rpcReconnectTimer) {
       clearTimeout(rpcReconnectTimer);
       rpcReconnectTimer = null;

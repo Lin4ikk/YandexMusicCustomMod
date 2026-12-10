@@ -50,10 +50,12 @@ const MOD_DEFAULTS = {
   "font/letterSpacing": 0,
 
   "discord/enabled": true,
+  "discord/clientId": "",
   "discord/activityType": "listening", // listening (type 2) | playing (type 0)
   "discord/displayType": "details", // details | name | state
   "discord/showTimestamps": true,
   "discord/showPaused": true,
+  "discord/showCover": true,
   "discord/showButton": true,
   "discord/showModButton": true,
   "discord/showAlbum": true,

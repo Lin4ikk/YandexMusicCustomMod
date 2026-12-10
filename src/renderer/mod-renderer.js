@@ -1112,9 +1112,12 @@
         ? t.coverUri
         : `https://${t.coverUri.replace(/%%/g, "200x200")}`
       : "";
-    if (cover) {
+    if (cover && settings["discord/showCover"] !== false) {
       coverEl.src = cover;
       coverEl.style.opacity = "1";
+    } else {
+      coverEl.style.opacity = "0.25";
+      coverEl.removeAttribute("src");
     }
     const ver = t.version ? ` (${t.version})` : "";
     titleEl.textContent = (currentTrackState.isPlaying ? "" : "[Пауза] ") + t.title + ver;
@@ -1518,6 +1521,10 @@
               <label class="ym-mod-switch"><input type="checkbox" id="ym-d-paused"><span class="ym-mod-switch-track"></span></label>
             </div>
             <div class="ym-mod-row">
+              <span class="ym-mod-label">Показывать обложку трека</span>
+              <label class="ym-mod-switch"><input type="checkbox" id="ym-d-cover"><span class="ym-mod-switch-track"></span></label>
+            </div>
+            <div class="ym-mod-row">
               <span class="ym-mod-label">Показывать альбом на обложке</span>
               <label class="ym-mod-switch"><input type="checkbox" id="ym-d-album"><span class="ym-mod-switch-track"></span></label>
             </div>
@@ -1529,7 +1536,15 @@
               <span class="ym-mod-label">Кнопка «Скачать мод» (GitHub)</span>
               <label class="ym-mod-switch"><input type="checkbox" id="ym-d-mod-button"><span class="ym-mod-switch-track"></span></label>
             </div>
-            <div class="ym-mod-hint">Примечание: в самом клиенте Discord кнопки активности скрыты при просмотре своего профиля (их видят другие пользователи). Если друзья не видят статус — проверьте «Настройки Discord → Конфиденциальность активности» и попробуйте режим «Играет (Playing)».</div>
+            <div class="ym-mod-row-col" style="margin-top:8px">
+              <span class="ym-mod-label">Свой Client ID приложения Discord (опционально)</span>
+              <div style="display:flex;gap:8px">
+                <input type="text" class="ym-mod-input" id="ym-d-client-id" placeholder="1283109459463377011 (по умолчанию)">
+                <button class="ym-mod-btn" id="ym-d-client-id-apply" style="white-space:nowrap">Применить</button>
+              </div>
+              <div class="ym-mod-hint">Если друзья не видят статус даже в режиме «Играет», создайте своё приложение на discord.com/developers/applications и вставьте его Application ID (пустое поле = стандартный ID).</div>
+            </div>
+            <div class="ym-mod-hint">Примечание: в самом клиенте Discord кнопки активности скрыты при просмотре своего профиля (их видят другие пользователи).</div>
           </div>
         </div>
 
@@ -1859,9 +1874,19 @@
     bindSelect("ym-d-display", "discord/displayType");
     bindCheck("ym-d-timestamps", "discord/showTimestamps");
     bindCheck("ym-d-paused", "discord/showPaused");
+    bindCheck("ym-d-cover", "discord/showCover");
     bindCheck("ym-d-album", "discord/showAlbum");
     bindCheck("ym-d-button", "discord/showButton");
     bindCheck("ym-d-mod-button", "discord/showModButton");
+    document.getElementById("ym-d-client-id-apply").onclick = () => {
+      const val = document.getElementById("ym-d-client-id").value.trim();
+      if (val && !/^\d{17,22}$/.test(val)) {
+        showToast("Client ID должен состоять из 17–22 цифр");
+        return;
+      }
+      api.setSetting("discord/clientId", val);
+      showToast(val ? "Свой Discord Client ID применён" : "Возвращён стандартный Client ID");
+    };
     document.getElementById("ym-d-reconnect").onclick = async () => {
       const st = await api.reconnectDiscord();
       discordStatus = st;
@@ -1984,9 +2009,11 @@
     setVal("ym-d-display", settings["discord/displayType"] || "details");
     setCheck("ym-d-timestamps", settings["discord/showTimestamps"] !== false);
     setCheck("ym-d-paused", settings["discord/showPaused"] !== false);
+    setCheck("ym-d-cover", settings["discord/showCover"] !== false);
     setCheck("ym-d-album", settings["discord/showAlbum"] !== false);
     setCheck("ym-d-button", settings["discord/showButton"] !== false);
     setCheck("ym-d-mod-button", settings["discord/showModButton"] !== false);
+    setVal("ym-d-client-id", settings["discord/clientId"] || "");
     updateDiscordStatusBadge();
 
     // Perf
