@@ -100,9 +100,10 @@ function encodeFrame(op, payload) {
 function formatActivity(activity) {
   const formatted = {
     type: activity.type ?? 2,
-    created_at: Date.now(),
-    instance: Boolean(activity.instance),
   };
+  if (activity.instance !== undefined) {
+    formatted.instance = Boolean(activity.instance);
+  }
 
   if (activity.name) formatted.name = activity.name;
   if (activity.details) formatted.details = activity.details;

@@ -1070,11 +1070,15 @@
 
   function renderDiscordPreview() {
     updateDiscordStatusBadge();
+    const modeEl = document.querySelector("#ym-mod-drawer .ym-mod-rpc-listening");
     const coverEl = document.getElementById("ym-mod-rpc-cover");
     const titleEl = document.getElementById("ym-mod-rpc-title");
     const artistEl = document.getElementById("ym-mod-rpc-artist");
     const albumEl = document.getElementById("ym-mod-rpc-album");
     const btnsEl = document.getElementById("ym-mod-rpc-buttons");
+    if (modeEl) {
+      modeEl.textContent = settings["discord/activityType"] === "playing" ? "Играет" : "Слушает";
+    }
     if (!coverEl || !titleEl || !artistEl || !albumEl) return;
 
     if (btnsEl) {
@@ -1491,6 +1495,13 @@
               <label class="ym-mod-switch"><input type="checkbox" id="ym-d-enabled"><span class="ym-mod-switch-track"></span></label>
             </div>
             <div class="ym-mod-row">
+              <span class="ym-mod-label">Формат статуса</span>
+              <select class="ym-mod-select" style="width:165px" id="ym-d-activity-type">
+                <option value="listening">Слушает (Listening)</option>
+                <option value="playing">Играет (Playing)</option>
+              </select>
+            </div>
+            <div class="ym-mod-row">
               <span class="ym-mod-label">В списке участников писать</span>
               <select class="ym-mod-select" style="width:165px" id="ym-d-display">
                 <option value="details">Название трека</option>
@@ -1518,7 +1529,7 @@
               <span class="ym-mod-label">Кнопка «Скачать мод» (GitHub)</span>
               <label class="ym-mod-switch"><input type="checkbox" id="ym-d-mod-button"><span class="ym-mod-switch-track"></span></label>
             </div>
-            <div class="ym-mod-hint">Примечание: сам клиент Discord отображает кликабельные кнопки профиля другим пользователям.</div>
+            <div class="ym-mod-hint">Примечание: в самом клиенте Discord кнопки активности скрыты при просмотре своего профиля (их видят другие пользователи). Если друзья не видят статус — проверьте «Настройки Discord → Конфиденциальность активности» и попробуйте режим «Играет (Playing)».</div>
           </div>
         </div>
 
@@ -1844,6 +1855,7 @@
 
     // Discord
     bindCheck("ym-d-enabled", "discord/enabled");
+    bindSelect("ym-d-activity-type", "discord/activityType");
     bindSelect("ym-d-display", "discord/displayType");
     bindCheck("ym-d-timestamps", "discord/showTimestamps");
     bindCheck("ym-d-paused", "discord/showPaused");
@@ -1968,6 +1980,7 @@
 
     // Discord
     setCheck("ym-d-enabled", settings["discord/enabled"] !== false);
+    setVal("ym-d-activity-type", settings["discord/activityType"] || "listening");
     setVal("ym-d-display", settings["discord/displayType"] || "details");
     setCheck("ym-d-timestamps", settings["discord/showTimestamps"] !== false);
     setCheck("ym-d-paused", settings["discord/showPaused"] !== false);
@@ -2143,6 +2156,9 @@
       }
       if (keys.some((k) => k.startsWith("font/"))) {
         applyFonts();
+      }
+      if (keys.some((k) => k.startsWith("discord/"))) {
+        renderDiscordPreview();
       }
       syncAllInputsFromSettings();
     });

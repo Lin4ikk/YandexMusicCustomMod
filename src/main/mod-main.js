@@ -557,6 +557,7 @@ function initModMain(mainWindow) {
       : "Яндекс Музыка";
     const artistState = clampDiscordText(artistsStr, "Яндекс Музыка");
 
+    const activityType = settings["discord/activityType"] === "playing" ? 0 : 2;
     const displayTypeMap = { name: 0, state: 1, details: 2 };
     const statusDisplayType = displayTypeMap[settings["discord/displayType"]] ?? 2;
 
@@ -580,6 +581,7 @@ function initModMain(mainWindow) {
       details,
       artistState,
       Boolean(state.isPlaying),
+      activityType,
       statusDisplayType,
       largeImageKey || "",
       settings["discord/showAlbum"] !== false,
@@ -604,12 +606,13 @@ function initModMain(mainWindow) {
     }
 
     const activity = {
-      type: 2,
-      statusDisplayType,
+      type: activityType,
       details,
       state: artistState,
-      instance: false,
     };
+    if (statusDisplayType !== 0) {
+      activity.statusDisplayType = statusDisplayType;
+    }
 
     if (largeImageKey) {
       activity.largeImageKey = largeImageKey;
