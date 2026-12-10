@@ -54,6 +54,7 @@ const MOD_DEFAULTS = {
   "discord/showTimestamps": true,
   "discord/showPaused": true,
   "discord/showButton": true,
+  "discord/showModButton": true,
   "discord/showAlbum": true,
 
   "perf/ecoBackground": true,

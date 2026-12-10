@@ -1074,7 +1074,24 @@
     const titleEl = document.getElementById("ym-mod-rpc-title");
     const artistEl = document.getElementById("ym-mod-rpc-artist");
     const albumEl = document.getElementById("ym-mod-rpc-album");
+    const btnsEl = document.getElementById("ym-mod-rpc-buttons");
     if (!coverEl || !titleEl || !artistEl || !albumEl) return;
+
+    if (btnsEl) {
+      btnsEl.innerHTML = "";
+      if (currentTrackState?.track) {
+        const labels = [];
+        if (settings["discord/showButton"] !== false) labels.push("Включить в Яндекс Музыке");
+        if (settings["discord/showModButton"] !== false) labels.push("Скачать мод");
+        for (const lbl of labels) {
+          const badge = document.createElement("span");
+          badge.textContent = lbl;
+          badge.style.cssText =
+            "font-size:10.5px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);color:#e5e7eb;";
+          btnsEl.appendChild(badge);
+        }
+      }
+    }
 
     if (!currentTrackState?.track) {
       coverEl.style.opacity = "0.25";
@@ -1461,6 +1478,7 @@
                 <div class="ym-mod-rpc-title" id="ym-mod-rpc-title">Ничего не играет</div>
                 <div class="ym-mod-rpc-artist" id="ym-mod-rpc-artist">Включите трек</div>
                 <div class="ym-mod-rpc-artist" id="ym-mod-rpc-album"></div>
+                <div id="ym-mod-rpc-buttons" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"></div>
               </div>
             </div>
             <button class="ym-mod-btn" id="ym-d-reconnect">Переподключить Discord RPC</button>
@@ -1493,8 +1511,12 @@
               <label class="ym-mod-switch"><input type="checkbox" id="ym-d-album"><span class="ym-mod-switch-track"></span></label>
             </div>
             <div class="ym-mod-row">
-              <span class="ym-mod-label">Кнопка «Открыть в Яндекс Музыке»</span>
+              <span class="ym-mod-label">Кнопка «Включить в Яндекс Музыке»</span>
               <label class="ym-mod-switch"><input type="checkbox" id="ym-d-button"><span class="ym-mod-switch-track"></span></label>
+            </div>
+            <div class="ym-mod-row">
+              <span class="ym-mod-label">Кнопка «Скачать мод» (GitHub)</span>
+              <label class="ym-mod-switch"><input type="checkbox" id="ym-d-mod-button"><span class="ym-mod-switch-track"></span></label>
             </div>
             <div class="ym-mod-hint">Примечание: сам клиент Discord отображает кликабельные кнопки профиля другим пользователям.</div>
           </div>
@@ -1827,6 +1849,7 @@
     bindCheck("ym-d-paused", "discord/showPaused");
     bindCheck("ym-d-album", "discord/showAlbum");
     bindCheck("ym-d-button", "discord/showButton");
+    bindCheck("ym-d-mod-button", "discord/showModButton");
     document.getElementById("ym-d-reconnect").onclick = async () => {
       const st = await api.reconnectDiscord();
       discordStatus = st;
@@ -1950,6 +1973,7 @@
     setCheck("ym-d-paused", settings["discord/showPaused"] !== false);
     setCheck("ym-d-album", settings["discord/showAlbum"] !== false);
     setCheck("ym-d-button", settings["discord/showButton"] !== false);
+    setCheck("ym-d-mod-button", settings["discord/showModButton"] !== false);
     updateDiscordStatusBadge();
 
     // Perf

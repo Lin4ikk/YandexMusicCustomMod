@@ -582,8 +582,9 @@ function initModMain(mainWindow) {
       Boolean(state.isPlaying),
       statusDisplayType,
       largeImageKey || "",
-      Boolean(settings["discord/showAlbum"]),
-      Boolean(settings["discord/showButton"]),
+      settings["discord/showAlbum"] !== false,
+      settings["discord/showButton"] !== false,
+      settings["discord/showModButton"] !== false,
       canShowTime,
     ]);
 
@@ -626,14 +627,24 @@ function initModMain(mainWindow) {
       activity.endTimestamp = endTimestamp;
     }
 
+    const buttons = [];
     const trackNumericId = String(track.id || "").split(":")[0];
-    if (settings["discord/showButton"] && /^[0-9]+$/.test(trackNumericId)) {
-      activity.buttons = [
-        {
-          label: "Открыть в Яндекс Музыке",
-          url: `https://music.yandex.ru/track/${trackNumericId}`,
-        },
-      ];
+    if (settings["discord/showButton"] !== false) {
+      buttons.push({
+        label: "Включить в Яндекс Музыке",
+        url: /^[0-9]+$/.test(trackNumericId)
+          ? `https://music.yandex.ru/track/${trackNumericId}`
+          : "https://music.yandex.ru/",
+      });
+    }
+    if (settings["discord/showModButton"] !== false) {
+      buttons.push({
+        label: "Скачать мод",
+        url: "https://github.com/Lin4ikk/YandexMusicCustomMod",
+      });
+    }
+    if (buttons.length) {
+      activity.buttons = buttons.slice(0, 2);
     }
 
     lastPayloadSignature = sig;
