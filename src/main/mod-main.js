@@ -295,10 +295,17 @@ function initModMain(mainWindow) {
     const bundled = [];
     try {
       const bundledFontsDir = path.join(electron.app.getAppPath(), "app", "ymCustomMod", "fonts");
+      const bundledAliases = {
+        "andy-bold": "Terraria",
+        "minecraft": "Minecraft",
+        "jetbrainsmono-regular": "JetBrains Mono",
+      };
       if (fs.existsSync(bundledFontsDir)) {
         for (const f of fs.readdirSync(bundledFontsDir)) {
           if (/\.(woff2|woff|ttf|otf)$/i.test(f)) {
-            bundled.push(path.basename(f, path.extname(f)).replace(/[-_]+/g, " ").trim());
+            const stem = path.basename(f, path.extname(f));
+            const mapped = bundledAliases[stem.toLowerCase()];
+            bundled.push(mapped || stem.replace(/[-_]+/g, " ").trim());
           }
         }
       }

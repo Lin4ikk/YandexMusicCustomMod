@@ -104,6 +104,58 @@ def read_asar_bytes(fp, data_start: int, entry: dict) -> bytes:
     return fp.read(int(entry["size"]))
 
 
+def strip_js_call(src: str, call_prefix_pattern: str) -> str:
+    """Remove full JS function call statements matching call_prefix_pattern with balanced parens."""
+    pattern = re.compile(call_prefix_pattern)
+    out = src
+    while True:
+        m = pattern.search(out)
+        if not m:
+            break
+        open_idx = out.find("(", m.start())
+        if open_idx == -1:
+            break
+        depth = 0
+        in_quote = None
+        escaped = False
+        end_idx = -1
+        for i in range(open_idx, len(out)):
+            ch = out[i]
+            if in_quote:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == in_quote:
+                    in_quote = None
+                continue
+            if ch in ("'", '"', "`"):
+                in_quote = ch
+                continue
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    end_idx = i + 1
+                    break
+        if end_idx == -1:
+            break
+        while end_idx < len(out) and out[end_idx] in (" ", "\t"):
+            end_idx += 1
+        if end_idx < len(out) and out[end_idx] == ";":
+            end_idx += 1
+        start_idx = m.start()
+        while start_idx > 0 and out[start_idx - 1] in (" ", "\t"):
+            start_idx -= 1
+        if start_idx > 0 and out[start_idx - 1] == "\n":
+            start_idx -= 1
+            if start_idx > 0 and out[start_idx - 1] == "\r":
+                start_idx -= 1
+        out = out[:start_idx] + out[end_idx:]
+    return out
+
+
 def patch_index_js(src_text: str) -> str:
     core = src_text
 
@@ -187,23 +239,18 @@ def patch_index_js(src_text: str) -> str:
         count=1,
     )
 
-    # Strip previous third-party webRequest filters/Ctrl+Shift+I inside createWindow if present
-    cw_block = re.sub(
-        r"\s*window\.webContents\.session\.webRequest\.onBeforeRequest\(\s*\{[\s\S]*?\}\s*,\s*\([^)]*\)\s*=>\s*\{[\s\S]*?\}\s*,?\s*\);",
-        "",
+    # Strip previous third-party webRequest filters / Ctrl+Shift+I inside createWindow cleanly
+    cw_block = strip_js_call(
         cw_block,
-        flags=re.M,
+        r"window\.webContents\.session\.webRequest\.onBeforeRequest\s*\(",
     )
-    cw_block = re.sub(
-        r"\s*window\.webContents\.session\.webRequest\.onBeforeSendHeaders\(\s*\{[\s\S]*?\}\s*,\s*\([^)]*\)\s*=>\s*\{[\s\S]*?\}\s*,?\s*\);",
-        "",
+    cw_block = strip_js_call(
         cw_block,
-        flags=re.M,
+        r"window\.webContents\.session\.webRequest\.onBeforeSendHeaders\s*\(",
     )
-    cw_block = re.sub(
-        r'\s*(?://\s*Register\s+Ctrl\+Shift\+I[^\n]*\n)?\s*electron\.globalShortcut\.register\(\s*"CommandOrControl\+Shift\+I"[\s\S]*?\}\s*\);\s*',
-        "\n",
+    cw_block = strip_js_call(
         cw_block,
+        r'(?://\s*Register\s+Ctrl\+Shift\+I[^\n]*\r?\n\s*)?electron\.globalShortcut\.register\(\s*"CommandOrControl\+Shift\+I"',
     )
 
     # Insert clean telemetry filter right before return window;
@@ -296,7 +343,19 @@ def patch_html(html_text: str) -> str:
     return injection + html_text
 
 
-def collect_bundled_fonts(repo_dir: Path) -> tuple[dict[str, bytes], bytes]:
+LEGACY_FONT_ALIASES = {
+    "Andy-Bold.woff2": ("Terraria", "700"),
+    "Minecraft.woff2": ("Minecraft", "400"),
+    "JetBrainsMono-Regular.woff2": ("JetBrains Mono", "400"),
+}
+
+
+def collect_bundled_fonts(
+    repo_dir: Path,
+    src_header: dict | None = None,
+    fp=None,
+    data_start: int = 0,
+) -> tuple[dict[str, bytes], bytes]:
     fonts_dir = repo_dir / "assets" / "fonts"
     font_files: dict[str, bytes] = {}
     css_rules: list[str] = []
@@ -312,6 +371,28 @@ def collect_bundled_fonts(repo_dir: Path) -> tuple[dict[str, bytes], bytes]:
                     f'@font-face {{\n'
                     f'  font-family: "{family}";\n'
                     f'  src: url("/ymCustomMod/fonts/{entry.name}") format("{fmt}");\n'
+                    f'  font-display: swap;\n'
+                    f'}}'
+                )
+
+    # Optional fallback: carry over bundled .woff2 fonts if patching a backup that already contains them
+    if src_header and fp is not None:
+        old_mod_files = (
+            src_header.get("files", {})
+            .get("app", {})
+            .get("files", {})
+            .get("yandexMusicMod", {})
+            .get("files", {})
+        )
+        for fname, (family, weight) in LEGACY_FONT_ALIASES.items():
+            if fname in old_mod_files and fname not in font_files:
+                font_files[fname] = read_asar_bytes(fp, data_start, old_mod_files[fname])
+                css_rules.append(
+                    f'@font-face {{\n'
+                    f'  font-family: "{family}";\n'
+                    f'  src: url("/ymCustomMod/fonts/{fname}") format("woff2");\n'
+                    f'  font-weight: {weight};\n'
+                    f'  font-style: normal;\n'
                     f'  font-display: swap;\n'
                     f'}}'
                 )
@@ -337,7 +418,9 @@ def build_asar(src_asar: Path, out_asar: Path, repo_dir: Path, include_fonts: bo
         mod_renderer_js = (repo_dir / "src" / "renderer" / "mod-renderer.js").read_bytes()
         mod_renderer_css = (repo_dir / "src" / "renderer" / "mod-renderer.css").read_bytes()
         bundled_fonts, bundled_fonts_css = (
-            collect_bundled_fonts(repo_dir) if include_fonts else ({}, b"")
+            collect_bundled_fonts(repo_dir, src_header, fp, data_start)
+            if include_fonts
+            else ({}, b"")
         )
 
         payload_chunks: list[bytes] = []

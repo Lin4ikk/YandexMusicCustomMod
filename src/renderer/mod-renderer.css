@@ -74,6 +74,51 @@ html.ym-eco-paused *::after {
   transition: none !important;
 }
 
+/* Stacking Context & Always-On-Top Playerbar / Volume Slider Fix */
+div[class*="CommonLayout_content_"],
+div[class*="Content_main_"],
+div[class*="Content_primary_"],
+div[class*="Content_secondary_"] {
+  position: relative;
+  z-index: 10 !important;
+}
+
+aside[data-test-id="NAVBAR"],
+div[class*="DefaultLayout_navbar_"] {
+  position: relative;
+  z-index: 20 !important;
+}
+
+div[class*="CommonLayout_playerBar_"],
+div[class*="CommonLayout_compositePlayerBar_"],
+section[data-test-id="PLAYERBAR_DESKTOP"],
+div[class*="PlayerBarDesktop_root_"],
+div[class*="PlayerBarDesktopWithBackgroundProgressBar_root_"] {
+  position: relative;
+  z-index: var(--ym-z-index-player, 300) !important;
+  overflow: visible !important;
+}
+
+div[class*="ChangeVolume_root_"] {
+  position: relative;
+  z-index: 9999 !important;
+}
+
+div[class*="ChangeVolume_sliderContainer_"] {
+  z-index: 9999 !important;
+}
+
+div[class*="ChangeVolume_root_"]:hover div[class*="ChangeVolume_sliderContainer_"],
+div[class*="ChangeVolume_root_"]:focus-within div[class*="ChangeVolume_sliderContainer_"],
+div[class*="ChangeVolume_sliderContainer_"]:hover {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+div[class*="ChangeVolume_wrapperSlider_"] {
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+
 /* Lite UI Mode (reduces GPU compositor load) */
 html.ym-mod-lite-ui * {
   backdrop-filter: none !important;
